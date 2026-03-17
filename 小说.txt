@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 小说生成器</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&family=ZCOOL+XiaoWei&family=Noto+Sans+SC:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1a1208;
+    --ink2: #3d2e1a;
+    --ink3: #6b5740;
+    --paper: #fdf6e8;
+    --paper2: #f5ead0;
+    --paper3: #ede0c0;
+    --gold: #c8922a;
+    --gold2: #e8b84b;
+    --red: #9b2335;
+    --fade: rgba(26,18,8,0.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+ 
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Noto Sans SC', sans-serif;
+    min-height: 100vh;
+    position: relative;
+    overflow-x: hidden;
+  }
+ 
+  /* 纸纹背景 */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 31px, rgba(180,150,100,0.07) 32px),
+      repeating-linear-gradient(90deg, transparent, transparent 31px, rgba(180,150,100,0.04) 32px);
+    pointer-events: none; z-index: 0;
+  }
+ 
+  /* 左侧装饰竖线 */
+  body::after {
+    content: '';
+    position: fixed; left: 52px; top: 0; bottom: 0; width: 1px;
+    background: linear-gradient(to bottom, transparent, rgba(155,35,53,0.25) 20%, rgba(155,35,53,0.25) 80%, transparent);
+    pointer-events: none; z-index: 0;
+  }
+ 
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+    position: relative; z-index: 1;
+  }
+ 
+  /* ── HEADER ── */
+  header {
+    text-align: center;
+    padding: 48px 0 36px;
+    position: relative;
+  }
+  header::after {
+    content: '';
+    display: block;
+    width: 240px; height: 1px;
+    background: linear-gradient(to right, transparent, var(--gold), transparent);
+    margin: 20px auto 0;
+  }
+  .title-zh {
+    font-family: 'ZCOOL XiaoWei', serif;
+    font-size: 42px;
+    color: var(--ink);
+    letter-spacing: 0.18em;
+    line-height: 1;
+  }
+  .title-zh span { color: var(--red); }
+  .title-sub {
+    font-size: 12px;
+    color: var(--ink3);
+    letter-spacing: 0.35em;
+    margin-top: 8px;
+    text-transform: uppercase;
+  }
+ 
+ 
+ 
+ 
+  /* ── TABS ── */
+  .tabs {
+    display: flex; gap: 2px;
+    border-bottom: 2px solid var(--paper3);
+    margin-bottom: 28px;
+  }
+  .tab {
+    padding: 10px 20px;
+    font-size: 13px; letter-spacing: 0.08em;
+    color: var(--ink3); cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    transition: all 0.2s;
+    user-select: none;
+  }
+  .tab:hover { color: var(--ink); }
+  .tab.active { color: var(--red); border-bottom-color: var(--red); font-weight: 500; }
+ 
+  /* ── PANEL ── */
+  .panel { display: none; animation: fadeUp 0.3s ease; }
+  .panel.active { display: block; }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+ 
+  /* ── FORM ELEMENTS ── */
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .row.triple { grid-template-columns: 1fr 1fr 1fr; }
+  @media (max-width: 600px) { .row, .row.triple { grid-template-columns: 1fr; } }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 12px; color: var(--ink3); letter-spacing: 0.06em; }
+ 
+  input[type=text], input[type=password], input[type=number], select, textarea {
+    background: var(--paper2);
+    border: 1px solid var(--paper3);
+    border-radius: 4px;
+    padding: 9px 12px;
+    font-family: 'Noto Sans SC', sans-serif;
+    font-size: 13px; color: var(--ink);
+    outline: none;
+    transition: border-color 0.2s;
+    width: 100%;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--gold);
+    background: #fdf9f0;
+  }
+  textarea { resize: vertical; min-height: 90px; line-height: 1.7; }
+  select { cursor: pointer; }
+ 
+  /* ── GENRE CHIPS ── */
+  .chip-group { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .chip {
+    padding: 5px 14px;
+    border: 1px solid var(--paper3);
+    border-radius: 20px;
+    font-size: 12px; color: var(--ink3);
+    cursor: pointer; transition: all 0.15s;
+    user-select: none;
+  }
+  .chip:hover { border-color: var(--gold); color: var(--ink); }
+  .chip.on { background: var(--red); border-color: var(--red); color: #fff; }
+ 
+  /* ── GENERATE BUTTON ── */
+  .btn-gen {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    width: 100%; padding: 14px;
+    background: var(--ink);
+    color: var(--paper);
+    border: none; border-radius: 5px;
+    font-family: 'ZCOOL XiaoWei', serif;
+    font-size: 17px; letter-spacing: 0.2em;
+    cursor: pointer;
+    margin-top: 20px;
+    transition: all 0.2s;
+    position: relative; overflow: hidden;
+  }
+  .btn-gen::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent 0%, rgba(200,146,42,0.15) 50%, transparent 100%);
+    transform: translateX(-100%);
+    transition: transform 0.6s;
+  }
+  .btn-gen:hover { background: var(--ink2); }
+  .btn-gen:hover::before { transform: translateX(100%); }
+  .btn-gen:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-gen .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: none;
+  }
+  .btn-gen.loading .spinner { display: block; }
+  .btn-gen.loading .btn-text { opacity: 0.6; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+ 
+  /* ── OUTPUT AREA ── */
+  .output-wrap {
+    margin-top: 32px;
+    border: 1px solid var(--paper3);
+    border-radius: 6px;
+    overflow: hidden;
+    display: none;
+  }
+  .output-wrap.visible { display: block; animation: fadeUp 0.4s ease; }
+  .output-header {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--paper2);
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--paper3);
+  }
+  .output-title { font-size: 12px; color: var(--ink3); letter-spacing: 0.08em; }
+  .output-actions { display: flex; gap: 8px; }
+  .btn-sm {
+    padding: 4px 12px;
+    border: 1px solid var(--paper3);
+    border-radius: 3px;
+    background: transparent;
+    font-size: 11px; color: var(--ink3);
+    cursor: pointer; transition: all 0.15s;
+    letter-spacing: 0.05em;
+  }
+  .btn-sm:hover { border-color: var(--gold); color: var(--ink); }
+  .btn-sm.red { border-color: rgba(155,35,53,0.3); color: var(--red); }
+  .btn-sm.red:hover { background: var(--red); color: #fff; }
+ 
+  .output-body {
+    padding: 28px 32px;
+    background: var(--paper);
+    max-height: 600px;
+    overflow-y: auto;
+  }
+  .output-body::-webkit-scrollbar { width: 4px; }
+  .output-body::-webkit-scrollbar-track { background: var(--paper2); }
+  .output-body::-webkit-scrollbar-thumb { background: var(--paper3); }
+ 
+  #output-text {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 15px;
+    line-height: 2.1;
+    color: var(--ink2);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .cursor {
+    display: inline-block;
+    width: 2px; height: 16px;
+    background: var(--red);
+    vertical-align: middle;
+    margin-left: 2px;
+    animation: blink 0.9s step-end infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+ 
+  /* ── PROGRESS ── */
+  .progress-bar {
+    height: 2px;
+    background: var(--paper3);
+    overflow: hidden;
+    display: none;
+  }
+  .progress-bar.active { display: block; }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--gold), var(--red));
+    width: 0%;
+    transition: width 0.3s;
+    animation: progress-indeterminate 1.5s ease-in-out infinite;
+  }
+  @keyframes progress-indeterminate {
+    0%   { width: 0%; margin-left: 0; }
+    50%  { width: 60%; margin-left: 20%; }
+    100% { width: 0%; margin-left: 100%; }
+  }
+ 
+  /* ── STATS ── */
+  .stats {
+    display: flex; gap: 20px;
+    padding: 10px 16px;
+    background: var(--paper2);
+    border-top: 1px solid var(--paper3);
+    font-size: 11px; color: var(--ink3);
+    letter-spacing: 0.05em;
+  }
+ 
+  /* ── TOAST ── */
+  .toast {
+    position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--ink); color: var(--paper);
+    padding: 10px 22px; border-radius: 4px;
+    font-size: 13px; letter-spacing: 0.06em;
+    opacity: 0; transition: all 0.3s; pointer-events: none;
+    z-index: 999;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+ 
+  /* ── DECORATIVE ── */
+  .divider {
+    display: flex; align-items: center; gap: 12px;
+    margin: 20px 0;
+    font-size: 11px; color: var(--ink3); letter-spacing: 0.15em;
+  }
+  .divider::before, .divider::after {
+    content: '';
+    flex: 1; height: 1px;
+    background: linear-gradient(to right, transparent, var(--paper3));
+  }
+  .divider::after { background: linear-gradient(to left, transparent, var(--paper3)); }
+</style>
+</head>
+<body>
+<div class="container">
+ 
+  <header>
+    <div class="title-zh">AI <span>小说</span>生成器</div>
+    <div class="title-sub">Powered by DeepSeek · 古风文学工坊</div>
+ 
+  </header>
+ 
+  <!-- API KEY -->
+  <div class="api-bar">
+    <label>DeepSeek API Key</label>
+    <input type="password" id="apiKey" placeholder="sk-xxxxxxxxxxxxxxxxxxxxxxxx" oninput="saveKey(this.value)">
+    <div class="api-status" id="apiStatus"></div>
+  </div>
+ 
+  <!-- TABS -->
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('create')">✦ 创作新篇</div>
+    <div class="tab" onclick="switchTab('continue')">◈ 续写情节</div>
+    <div class="tab" onclick="switchTab('outline')">◉ 生成大纲</div>
+    <div class="tab" onclick="switchTab('polish')">✧ 润色文本</div>
+  </div>
+ 
+  <!-- ═══ PANEL: 创作 ═══ -->
+  <div class="panel active" id="panel-create">
+    <div class="field" style="margin-bottom:16px">
+      <label>写作风格</label>
+      <div class="chip-group">
+        <div class="chip on" onclick="pickGenre(this,'玄幻修仙，文风磅礴大气，充满东方神话色彩，境界描写细腻，战斗场面激烈壮观')">玄幻修仙</div>
+        <div class="chip" onclick="pickGenre(this,'都市言情，文风细腻温情，注重人物内心描写和情感变化，对话自然生动')">都市言情</div>
+        <div class="chip" onclick="pickGenre(this,'悬疑推理，文风紧凑神秘，善于埋设伏笔和制造悬念，节奏张弛有度')">悬疑推理</div>
+        <div class="chip" onclick="pickGenre(this,'科幻冒险，文风充满想象力，科技感与未来感并重，世界观构建宏大')">科幻冒险</div>
+        <div class="chip" onclick="pickGenre(this,'历史穿越，文风兼顾历史厚重感与现代视角，史实融合精准，朝堂江湖皆可驾驭')">历史穿越</div>
+        <div class="chip" onclick="pickGenre(this,'武侠江湖，文风豪迈潇洒，快意恩仇，门派纷争与武学秘籍融为一体')">武侠江湖</div>
+        <div class="chip" onclick="pickGenre(this,'恐怖灵异，文风阴森诡异，善于营造恐怖氛围，心理描写细腻入微')">恐怖灵异</div>
+      </div>
+    </div>
+ 
+    <div class="row">
+      <div class="field">
+        <label>小说标题（可留空自动生成）</label>
+        <input type="text" id="c-title" placeholder="例：剑破苍穹">
+      </div>
+      <div class="field">
+        <label>主要人物</label>
+        <input type="text" id="c-chars" placeholder="例：林枫，少年剑客；苏瑶，神秘女子">
+      </div>
+    </div>
+ 
+    <div class="field" style="margin-bottom:16px">
+      <label>故事主题 / 简介</label>
+      <textarea id="c-theme" placeholder="例：少年意外获得上古传承，踏上修仙之路，却发现这一切背后隐藏着一个惊天秘密……"></textarea>
+    </div>
+ 
+    <div class="row triple">
+      <div class="field">
+        <label>生成章节数（1~5）</label>
+        <select id="c-chaps">
+          <option value="1">1 章</option>
+          <option value="2">2 章</option>
+          <option value="3">3 章</option>
+          <option value="4">4 章</option>
+          <option value="5">5 章</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>每章字数</label>
+        <select id="c-words">
+          <option value="500">约 500 字</option>
+          <option value="800" selected>约 800 字</option>
+          <option value="1200">约 1200 字</option>
+          <option value="1500">约 1500 字</option>
+          <option value="2000">约 2000 字</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>创作温度（想象力）</label>
+        <select id="c-temp">
+          <option value="0.7">保守稳健</option>
+          <option value="0.9" selected>均衡创意</option>
+          <option value="1.1">天马行空</option>
+        </select>
+      </div>
+    </div>
+ 
+    <button class="btn-gen" id="btn-create" onclick="doCreate()">
+      <div class="spinner"></div>
+      <span class="btn-text">✦ 开始创作</span>
+    </button>
+  </div>
+ 
+  <!-- ═══ PANEL: 续写 ═══ -->
+  <div class="panel" id="panel-continue">
+    <div class="field" style="margin-bottom:16px">
+      <label>已有内容（粘贴原文）</label>
+      <textarea id="cont-text" style="min-height:160px" placeholder="粘贴你已有的小说内容，AI 将无缝续写后续情节……"></textarea>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label>续写方向（可留空）</label>
+        <input type="text" id="cont-dir" placeholder="例：主角遭遇强敌，生死危机">
+      </div>
+      <div class="field">
+        <label>续写字数</label>
+        <select id="cont-words">
+          <option value="500">约 500 字</option>
+          <option value="800" selected>约 800 字</option>
+          <option value="1200">约 1200 字</option>
+          <option value="1500">约 1500 字</option>
+        </select>
+      </div>
+    </div>
+    <button class="btn-gen" id="btn-continue" onclick="doContinue()">
+      <div class="spinner"></div>
+      <span class="btn-text">◈ 开始续写</span>
+    </button>
+  </div>
+ 
+  <!-- ═══ PANEL: 大纲 ═══ -->
+  <div class="panel" id="panel-outline">
+    <div class="field" style="margin-bottom:16px">
+      <label>故事主题与背景</label>
+      <textarea id="out-theme" placeholder="例：架空大陆，五大王朝并立，一介草民意外卷入各方势力的争斗……"></textarea>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label>规划总章节数</label>
+        <select id="out-chaps">
+          <option value="5">5 章</option>
+          <option value="10" selected>10 章</option>
+          <option value="20">20 章</option>
+          <option value="30">30 章</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>主角数量</label>
+        <select id="out-roles">
+          <option value="1">1 位主角</option>
+          <option value="2" selected>2 位主角</option>
+          <option value="3">3 位主角</option>
+        </select>
+      </div>
+    </div>
+    <button class="btn-gen" id="btn-outline" onclick="doOutline()">
+      <div class="spinner"></div>
+      <span class="btn-text">◉ 生成大纲</span>
+    </button>
+  </div>
+ 
+  <!-- ═══ PANEL: 润色 ═══ -->
+  <div class="panel" id="panel-polish">
+    <div class="field" style="margin-bottom:16px">
+      <label>需要润色的原文</label>
+      <textarea id="pol-text" style="min-height:160px" placeholder="粘贴需要润色的段落……"></textarea>
+    </div>
+    <div class="field" style="margin-bottom:16px">
+      <label>润色方向</label>
+      <div class="chip-group">
+        <div class="chip on" id="pol-mode-1" onclick="pickMode(1)">✦ 提升文采意境</div>
+        <div class="chip" id="pol-mode-2" onclick="pickMode(2)">◈ 精简压缩</div>
+        <div class="chip" id="pol-mode-3" onclick="pickMode(3)">◉ 增加细节描写</div>
+        <div class="chip" id="pol-mode-4" onclick="pickMode(4)">✧ 古风化改写</div>
+      </div>
+    </div>
+    <button class="btn-gen" id="btn-polish" onclick="doPolish()">
+      <div class="spinner"></div>
+      <span class="btn-text">✧ 开始润色</span>
+    </button>
+  </div>
+ 
+  <!-- ═══ OUTPUT ═══ -->
+  <div class="output-wrap" id="outputWrap">
+    <div class="progress-bar" id="progressBar"><div class="progress-fill"></div></div>
+    <div class="output-header">
+      <span class="output-title" id="outputLabel">生成结果</span>
+      <div class="output-actions">
+        <button class="btn-sm" onclick="copyText()">复制全文</button>
+        <button class="btn-sm" onclick="downloadTxt()">下载 .txt</button>
+        <button class="btn-sm red" onclick="clearOutput()">清除</button>
+      </div>
+    </div>
+    <div class="output-body">
+      <div id="output-text"></div>
+    </div>
+    <div class="stats">
+      <span>字数：<b id="stat-words">0</b></span>
+      <span>用时：<b id="stat-time">0s</b></span>
+    </div>
+  </div>
+ 
+</div>
+ 
+<div class="toast" id="toast"></div>
+ 
+<script>
+// ─── State ───
+let currentGenre = '玄幻修仙，文风磅礴大气，充满东方神话色彩，境界描写细腻，战斗场面激烈壮观';
+let currentPolMode = 1;
+let genStartTime = 0;
+let timerInterval = null;
+let fullText = '';
+ 
+// ─── Init ───
+window.onload = () => {
+  const saved = localStorage.getItem('ds_api_key');
+  if (saved) { document.getElementById('apiKey').value = saved; markApiOk(); }
+};
+ 
+function saveKey(v) {
+  localStorage.setItem('ds_api_key', v);
+  const s = document.getElementById('apiStatus');
+  s.className = 'api-status' + (v.startsWith('sk-') && v.length > 10 ? ' ok' : ' err');
+}
+ 
+function markApiOk() {
+  document.getElementById('apiStatus').className = 'api-status ok';
+}
+ 
+// ─── Tabs ───
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i) => {
+    t.classList.toggle('active', ['create','continue','outline','polish'][i] === name);
+  });
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+}
+ 
+// ─── Genre / Mode Chips ───
+function pickGenre(el, style) {
+  document.querySelectorAll('#panel-create .chip').forEach(c => c.classList.remove('on'));
+  el.classList.add('on');
+  currentGenre = style;
+}
+ 
+function pickMode(n) {
+  currentPolMode = n;
+  for (let i=1;i<=4;i++) document.getElementById('pol-mode-'+i).classList.remove('on');
+  document.getElementById('pol-mode-'+n).classList.add('on');
+}
+ 
+// ─── API helper (streaming fetch) ───
+async function callDeepSeek(messages, temp, onChunk, onDone) {
+  const key = document.getElementById('apiKey').value.trim();
+  if (!key) { showToast('请先输入 DeepSeek API Key'); return false; }
+ 
+  const resp = await fetch('https://api.deepseek.com/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+    body: JSON.stringify({
+      model: 'deepseek-chat',
+      messages,
+      temperature: parseFloat(temp),
+      max_tokens: 4096,
+      stream: true
+    })
+  });
+ 
+  if (!resp.ok) {
+    const err = await resp.json().catch(()=>({error:{message:resp.statusText}}));
+    showToast('API 错误：' + (err.error?.message || resp.statusText));
+    return false;
+  }
+ 
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+ 
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const lines = decoder.decode(value).split('\n').filter(l => l.startsWith('data: '));
+    for (const line of lines) {
+      const data = line.slice(6);
+      if (data === '[DONE]') { onDone(); return true; }
+      try {
+        const j = JSON.parse(data);
+        const delta = j.choices?.[0]?.delta?.content;
+        if (delta) onChunk(delta);
+      } catch {}
+    }
+  }
+  onDone();
+  return true;
+}
+ 
+// ─── Output helpers ───
+function startOutput(label) {
+  fullText = '';
+  genStartTime = Date.now();
+  document.getElementById('outputLabel').textContent = label;
+  document.getElementById('output-text').innerHTML = '';
+  document.getElementById('outputWrap').classList.add('visible');
+  document.getElementById('progressBar').classList.add('active');
+  document.getElementById('stat-words').textContent = '0';
+  document.getElementById('stat-time').textContent = '0s';
+  timerInterval = setInterval(() => {
+    document.getElementById('stat-time').textContent = ((Date.now()-genStartTime)/1000).toFixed(1)+'s';
+  }, 200);
+  appendCursor();
+}
+ 
+function appendCursor() {
+  const el = document.getElementById('output-text');
+  const cur = el.querySelector('.cursor');
+  if (!cur) el.insertAdjacentHTML('beforeend','<span class="cursor"></span>');
+}
+ 
+function appendChunk(chunk) {
+  fullText += chunk;
+  const el = document.getElementById('output-text');
+  const cur = el.querySelector('.cursor');
+  if (cur) cur.insertAdjacentText('beforebegin', chunk);
+  else el.textContent += chunk;
+  document.getElementById('stat-words').textContent = fullText.replace(/\s/g,'').length;
+  el.closest('.output-body').scrollTop = 99999;
+}
+ 
+function finishOutput() {
+  clearInterval(timerInterval);
+  document.getElementById('progressBar').classList.remove('active');
+  const cur = document.getElementById('output-text').querySelector('.cursor');
+  if (cur) cur.remove();
+}
+ 
+function setLoading(btnId, on) {
+  const btn = document.getElementById(btnId);
+  btn.disabled = on;
+  btn.classList.toggle('loading', on);
+}
+ 
+// ─── Actions ───
+async function doCreate() {
+  const theme = document.getElementById('c-theme').value.trim();
+  if (!theme) { showToast('请输入故事主题'); return; }
+  const title = document.getElementById('c-title').value.trim();
+  const chars = document.getElementById('c-chars').value.trim();
+  const chaps = parseInt(document.getElementById('c-chaps').value);
+  const words = document.getElementById('c-words').value;
+  const temp  = document.getElementById('c-temp').value;
+  const sys   = `你是一位擅长${currentGenre}的小说作家。请按要求创作内容，包含章节标题，文笔优美，情节引人入胜。`;
+ 
+  setLoading('btn-create', true);
+  startOutput('✦ 创作中...');
+ 
+  const titlePart = title ? `《${title}》` : '（请自动为小说起一个贴合主题的标题）';
+  const prompt = `请创作小说 ${titlePart}。\n主题简介：${theme}\n主要角色：${chars||'由你自由设定'}\n要求：写第一章，约${words}字，开篇引人入胜，包含章节标题。`;
+ 
+  const history = [
+    { role:'system', content: sys },
+    { role:'user',   content: prompt }
+  ];
+ 
+  await callDeepSeek(history, temp, appendChunk, async () => {
+    if (chaps > 1) {
+      history.push({ role:'assistant', content: fullText });
+      for (let i = 2; i <= chaps; i++) {
+        appendChunk(`\n\n`);
+        history.push({ role:'user', content:`请继续创作第${i}章，约${words}字，保持人物和情节连贯，包含章节标题。` });
+        const prevLen = fullText.length;
+        let chapterText = '';
+        await callDeepSeek(history, temp,
+          c => { appendChunk(c); chapterText += c; },
+          () => { history.push({ role:'assistant', content: chapterText }); }
+        );
+      }
+    }
+    finishOutput();
+    setLoading('btn-create', false);
+  });
+ 
+  if (!document.getElementById('btn-create').disabled) {
+    finishOutput();
+    setLoading('btn-create', false);
+  }
+}
+ 
+async function doContinue() {
+  const text = document.getElementById('cont-text').value.trim();
+  if (!text) { showToast('请粘贴已有内容'); return; }
+  const dir   = document.getElementById('cont-dir').value.trim();
+  const words = document.getElementById('cont-words').value;
+ 
+  setLoading('btn-continue', true);
+  startOutput('◈ 续写中...');
+ 
+  const prompt = `以下是小说已有内容：\n\n${text}\n\n${dir?'续写要求：'+dir+'\n':''}请继续创作，约${words}字，保持风格和情节连贯自然。`;
+  const messages = [
+    { role:'system', content:'你是一位专业小说作家，文笔流畅优美，擅长情节续写，保持原有风格。' },
+    { role:'user',   content: prompt }
+  ];
+ 
+  await callDeepSeek(messages, 0.9, appendChunk, () => {
+    finishOutput(); setLoading('btn-continue', false);
+  });
+}
+ 
+async function doOutline() {
+  const theme = document.getElementById('out-theme').value.trim();
+  if (!theme) { showToast('请输入故事主题'); return; }
+  const chaps = document.getElementById('out-chaps').value;
+  const roles = document.getElementById('out-roles').value;
+ 
+  setLoading('btn-outline', true);
+  startOutput('◉ 生成大纲中...');
+ 
+  const prompt = `请为以下主题创作详细小说大纲：\n${theme}\n\n要求：\n1. 写小说简介和核心设定（世界观、主角${roles}位、主线冲突）\n2. 规划${chaps}章，每章给出章节名和100字左右的内容梗概\n3. 最后说明主要人物关系和故事走向`;
+  const messages = [
+    { role:'system', content:'你是一位资深小说策划师，擅长构建宏大世界观和缜密情节架构。' },
+    { role:'user',   content: prompt }
+  ];
+ 
+  await callDeepSeek(messages, 0.8, appendChunk, () => {
+    finishOutput(); setLoading('btn-outline', false);
+  });
+}
+ 
+async function doPolish() {
+  const text = document.getElementById('pol-text').value.trim();
+  if (!text) { showToast('请粘贴需要润色的原文'); return; }
+ 
+  const modes = {
+    1: '提升文采意境，加强比喻排比，让文字更有韵律感',
+    2: '精简压缩，去除冗余，保留核心内容，让行文更简洁有力',
+    3: '增加细节描写，丰富感官体验，让场景更加立体生动',
+    4: '改写为古风文言风格，典雅含蓄，意境深远'
+  };
+ 
+  setLoading('btn-polish', true);
+  startOutput('✧ 润色中...');
+ 
+  const prompt = `请对以下小说文本进行润色，方向：${modes[currentPolMode]}。\n保持原有情节和人物不变，只优化文字表达。\n\n原文：\n${text}`;
+  const messages = [
+    { role:'system', content:'你是一位文学功底深厚的小说编辑，擅长文字润色和风格改写。' },
+    { role:'user',   content: prompt }
+  ];
+ 
+  await callDeepSeek(messages, 0.85, appendChunk, () => {
+    finishOutput(); setLoading('btn-polish', false);
+  });
+}
+ 
+// ─── Utils ───
+function copyText() {
+  if (!fullText) return;
+  navigator.clipboard.writeText(fullText).then(() => showToast('已复制到剪贴板'));
+}
+ 
+function downloadTxt() {
+  if (!fullText) return;
+  const ts = new Date().toISOString().slice(0,16).replace('T','_').replace(':','-');
+  const blob = new Blob([fullText], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `小说_${ts}.txt`;
+  a.click();
+  showToast('已下载');
+}
+ 
+function clearOutput() {
+  document.getElementById('outputWrap').classList.remove('visible');
+  fullText = '';
+}
+ 
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+</script>
+</body>
+</html>
